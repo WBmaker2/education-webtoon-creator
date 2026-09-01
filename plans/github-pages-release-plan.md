@@ -1,12 +1,15 @@
 # GitHub Pages 릴리스 계획
 
 - 작성일: 2026-09-01
-- 상태: 릴리스 승인 완료 · 배포 진행
+- 상태: 릴리스 완료
 - 저장소 소유자: `WBmaker2`
 - 저장소 이름: `education-webtoon-creator`
 - 공개 범위: `public`
 - Pages artifact: `preview/final-site-templates`
 - 예상 Pages 주소: <https://wbmaker2.github.io/education-webtoon-creator/>
+- 실제 Pages 주소: <https://wbmaker2.github.io/education-webtoon-creator/>
+- 배포 커밋: `24e7483dbe071b54c8fb1d3278b475d7ff2cbf85`
+- 성공한 Actions 실행: <https://github.com/WBmaker2/education-webtoon-creator/actions/runs/33494765386>
 
 ## 승인된 범위
 
