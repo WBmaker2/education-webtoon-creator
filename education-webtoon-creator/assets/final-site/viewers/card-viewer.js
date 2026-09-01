@@ -1,0 +1,7 @@
+(() => {
+  const R=window.FinalSiteRuntime, root=R.$('viewer'), cards=R.data.cards||R.data.items||R.data.scenes||[]; let current=0, grid=false;
+  root.tabIndex=0; root.replaceChildren(); const bar=R.text('div','', 'viewer-toolbar');
+  const prev=R.button('이전 카드',()=>{current=Math.max(0,current-1);render();}); const next=R.button('다음 카드',()=>{current=Math.min(Math.max(0,cards.length-1),current+1);render();},'primary gi-pulse'); const toggle=R.button('격자 보기',()=>{grid=!grid;render();}); const count=R.text('span','', 'viewer-count'); bar.append(prev,next,toggle,count); root.append(bar); const stage=R.text('div','', 'card-stage'); root.append(stage);
+  function render(){toggle.setAttribute('aria-pressed',String(grid));stage.className=grid?'grid-view':'card-stage';stage.replaceChildren();count.textContent=cards.length?`${current+1} / ${cards.length}장`:'자료 없음';prev.disabled=grid||current===0;next.disabled=grid||current>=cards.length-1;cards.forEach((item,index)=>{if(!grid&&index!==current)return;const card=R.text('article','', 'scroll-item');card.tabIndex=0;card.append(R.scene(item));const copy=R.text('div','', 'scene-copy');copy.append(R.text('h3',`카드 ${index+1} · ${item.title||'핵심 개념'}`),R.text('p',R.itemText(item,'핵심어를 소리 내어 읽고 설명해 보세요.')));card.append(copy);stage.append(card);});}
+  root.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){current=Math.min(cards.length-1,current+1);render();}if(e.key==='ArrowLeft'){current=Math.max(0,current-1);render();}if(e.key==='g'){grid=!grid;render();}}); render();
+})();

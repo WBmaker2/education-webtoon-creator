@@ -1,0 +1,36 @@
+# Local previews, browser captures, and generated QA output
+.playwright-*/
+.playwright-mcp/
+.gstack/
+output/
+deploy/
+tmp/
+temp/
+
+# Python and tool caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+**/.cache/
+
+# Local credentials and secret material
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.cer
+secrets/
+**/secrets/
+
+# OS/editor files
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,7 @@
+interface:
+  display_name: "교육 웹툰 제작기"
+  short_description: "결과물·화풍 선택부터 교육자료 패키징과 승인형 GitHub Pages 공개까지 지원"
+  brand_color: "#E76F51"
+  default_prompt: "Use $education-webtoon-creator to select an educational webtoon format and style, plan, review, package, build its hybrid final site, and—after separate release approval—publish it to GitHub Pages."
+policy:
+  allow_implicit_invocation: true
