@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import hashlib
 import json
 import re
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +20,11 @@ FORBIDDEN_WORD_RE = re.compile(r"(?:^|[._-])(key|token|secret|credential|passwor
 REMOTE_RE = re.compile(r"^(?:https?:|//|data:|javascript:)", re.I)
 CSS_COLOR_RE = re.compile(r"^(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([^()]{1,80}\)|[a-z]{1,30})$", re.I)
 CSS_TOKEN_MAP = {"font": {"system":"ui-rounded,system-ui,sans-serif", "serif":"Georgia,serif", "mono":"ui-monospace,monospace"}, "texture": {"none":"none", "paper":"linear-gradient(135deg,#ffffff18 25%,transparent 25%) 0 0/8px 8px", "dots":"radial-gradient(#17243c14 1px,transparent 1px) 0 0/10px 10px"}}
+SPEC_IDS = {format_id: {f"{format_id}-{index}" for index in range(1, 4)} for format_id in VIEWERS}
+STYLE_IDS = {"clean-webtoon", "soft-watercolor", "flat-editorial", "paper-cut", "cinematic-semi-real", "retro-halftone", "ink-wash", "custom-style"}
+PUBLIC_FIELDS = {"version", "title", "summary", "grade", "subject", "unit", "learningGoal", "factCheckNote", "selectedFormat", "selectedSpec", "spec", "specDetails", "selectedStyle", "styleLabel", "styleTokens", "sitePresentation", "siteTemplate", "formatLabel", "aspectRatio", "reviewStatus", "teacherApproval", "siteApproval", "approvalFingerprint", "publicVerificationStatus", "updates", "deploymentNote", "downloads", "zipPath", "scenes", "panels", "items", "pages", "cards", "frames", "packages", "groups"}
+PUBLIC_ITEM_FIELDS = {"id", "title", "text", "description", "caption", "label", "alt", "image", "camera", "aspectRatio", "ratio", "duration", "order", "files", "downloads"}
+PUBLIC_FILE_FIELDS = {"label", "name", "description", "language", "path"}
 
 
 class ManifestError(ValueError):
@@ -99,48 +104,131 @@ def copy_referenced_files(manifest, base: Path, output: Path) -> dict[str, str]:
     return mapping
 
 
+def _public_item(item: dict, viewer: str) -> dict:
+    result = {key: value for key, value in item.items() if key in PUBLIC_ITEM_FIELDS}
+    if viewer == "package-viewer":
+        for nested_key in ("files", "downloads"):
+            if isinstance(result.get(nested_key), list):
+                result[nested_key] = [{key: value for key, value in file.items() if key in PUBLIC_FILE_FIELDS} for file in result[nested_key] if isinstance(file, dict)]
+    return result
+
+
+def public_manifest(manifest: dict, viewer: str) -> dict:
+    """Return the small learner-facing contract; private prompts/notes never cross this boundary."""
+    data = {key: value for key, value in manifest.items() if key in PUBLIC_FIELDS}
+    for key in ("styleTokens",):
+        data[key] = sanitize_style_tokens(manifest.get(key))
+    if isinstance(manifest.get("specDetails"), dict):
+        data["specDetails"] = {key: value for key, value in manifest["specDetails"].items() if key in {"label", "detail", "ratio", "structure", "width", "height", "pages", "count"} and isinstance(value, (str, int, float))}
+    for key in _content_keys(viewer):
+        if isinstance(manifest.get(key), list):
+            data[key] = [_public_item(item, viewer) for item in manifest[key] if isinstance(item, dict)]
+    if isinstance(manifest.get("downloads"), list):
+        data["downloads"] = [{key: value for key, value in item.items() if key in PUBLIC_FILE_FIELDS} for item in manifest["downloads"] if isinstance(item, dict)]
+    if isinstance(manifest.get("updates"), list):
+        data["updates"] = [{key: item[key] for key in ("date", "text") if key in item and isinstance(item[key], str)} for item in manifest["updates"] if isinstance(item, dict)]
+    return data
+
+
 def json_script(value) -> str:
     encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     return encoded.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def validate(manifest: dict, release: bool) -> str:
+def _content_keys(viewer: str) -> tuple[str, ...]:
+    return {"scroll-viewer": ("scenes", "panels", "items"), "page-viewer": ("pages", "scenes", "items"), "card-viewer": ("cards", "items", "scenes"), "storyboard-viewer": ("frames", "scenes", "items"), "package-viewer": ("packages", "groups")}[viewer]
+
+
+def _validate_content(manifest: dict, viewer: str) -> str | None:
+    keys = _content_keys(viewer)
+    key = next((candidate for candidate in keys if isinstance(manifest.get(candidate), list) and manifest[candidate]), None)
+    if not key:
+        return "viewer content"
+    for index, item in enumerate(manifest[key]):
+        if not isinstance(item, dict):
+            return f"viewer content item {index + 1}"
+        if viewer == "package-viewer":
+            files = item.get("files", item.get("downloads", []))
+            if not isinstance(files, list) or not files or any(not isinstance(file, dict) for file in files):
+                return f"viewer content package {index + 1}"
+        elif not any(isinstance(item.get(field), str) and item[field].strip() for field in ("title", "text", "description", "caption", "label", "alt", "image")):
+            return f"viewer content item {index + 1}"
+    return None
+
+
+def _zip_entries(path: Path) -> set[str]:
+    if not zipfile.is_zipfile(path):
+        raise ManifestError(f"유효한 ZIP 파일이 아닙니다: {path.name}")
+    with zipfile.ZipFile(path) as archive:
+        if archive.testzip() is not None:
+            raise ManifestError(f"손상된 ZIP 파일입니다: {path.name}")
+        return {name.rstrip("/") for name in archive.namelist() if name and not name.endswith("/")}
+
+
+def _validate_release_files(manifest: dict, base: Path) -> None:
+    downloads = manifest.get("downloads")
+    if not isinstance(downloads, list) or not downloads:
+        raise ManifestError("릴리스 다운로드 목록이 필요합니다")
+    paths = []
+    for index, item in enumerate(downloads):
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not item["path"].strip():
+            raise ManifestError(f"다운로드 항목 {index + 1}의 path가 필요합니다")
+        safe_path(item["path"], base)
+        paths.append(PurePosixPath(item["path"].replace("\\", "/")).as_posix())
+    zip_raw = manifest.get("zipPath")
+    if not isinstance(zip_raw, str) or not zip_raw.strip():
+        raise ManifestError("릴리스 zipPath가 필요합니다")
+    zip_file = safe_path(zip_raw, base)
+    entries = _zip_entries(zip_file)
+    expected = set(paths)
+    if entries != expected:
+        raise ManifestError("다운로드 목록과 ZIP 항목이 일치하지 않습니다")
+
+
+def validate(manifest: dict, release: bool, base: Path | None = None) -> str:
     if not isinstance(manifest, dict):
         raise ManifestError("manifest는 JSON 객체여야 합니다")
     viewer = VIEWERS.get(manifest.get("selectedFormat"))
     if not viewer:
         raise ManifestError("selectedFormat이 9개 지원 형식 중 하나가 아닙니다")
-    if not manifest.get("spec") and not manifest.get("selectedSpec"):
+    selected_spec = manifest.get("selectedSpec")
+    if not isinstance(selected_spec, str) or selected_spec not in SPEC_IDS.get(manifest.get("selectedFormat"), set()):
+        raise ManifestError("selectedSpec이 selectedFormat에 유효하지 않습니다")
+    if not manifest.get("spec"):
         raise ManifestError("규격(spec 또는 selectedSpec)이 필요합니다")
     sanitize_style_tokens(manifest.get("styleTokens"))
     if release:
         required = [field for field in ("formatApproval", "usageApproval", "styleApproval", "siteApproval") if manifest.get(field) is not True]
         if manifest.get("teacherApproval") is not True and manifest.get("finalApproval") is not True:
             required.append("teacherApproval")
-        content_keys = {"scroll-viewer": ("scenes", "panels", "items"), "page-viewer": ("pages", "scenes", "items"), "card-viewer": ("cards", "items", "scenes"), "storyboard-viewer": ("frames", "scenes", "items"), "package-viewer": ("packages", "groups")}[viewer]
-        if not any(isinstance(manifest.get(key), list) and manifest.get(key) for key in content_keys):
-            required.append("viewer content")
-        downloads = manifest.get("downloads")
-        if not isinstance(downloads, list) or not any(isinstance(item, dict) and item.get("path") for item in downloads):
-            required.append("downloads")
-        if not isinstance(manifest.get("zipPath"), str) or not manifest.get("zipPath"):
-            required.append("zipPath")
+        if not isinstance(manifest.get("selectedStyle"), str) or manifest["selectedStyle"] not in STYLE_IDS:
+            required.append("selectedStyle")
+        if not isinstance(manifest.get("styleTokens"), dict) or not manifest["styleTokens"]:
+            required.append("styleTokens")
+        content_error = _validate_content(manifest, viewer)
+        if content_error:
+            required.append(content_error)
         if required:
             raise ManifestError("릴리스 승인 게이트가 충족되지 않았습니다: " + ", ".join(required))
+        if base is None:
+            raise ManifestError("릴리스 파일 검증 기준 경로가 필요합니다")
+        _validate_release_files(manifest, base)
     return viewer
 
 
 def _write_site(manifest_path: Path, output: Path, release: bool) -> None:
     base = manifest_path.resolve().parent
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    viewer = validate(manifest, release)
+    viewer = validate(manifest, release, base)
     output.mkdir(parents=True, exist_ok=True)
     (output / "assets").mkdir(exist_ok=True)
     shutil.copy2(ASSET_ROOT / "common.css", output / "assets" / "common.css")
     shutil.copy2(ASSET_ROOT / "runtime.js", output / "assets" / "runtime.js")
     shutil.copy2(ASSET_ROOT / "viewers" / f"{viewer}.js", output / "assets" / "viewer.js")
-    copied = copy_referenced_files(manifest, base, output)
-    data = copy.deepcopy(manifest); data["siteTemplate"] = viewer; data["formatLabel"] = LABELS[manifest["selectedFormat"]]; data["styleTokens"] = sanitize_style_tokens(manifest.get("styleTokens")); data = rewrite_paths(data, copied)
+    data = public_manifest(manifest, viewer)
+    data["siteTemplate"] = viewer; data["formatLabel"] = LABELS[manifest["selectedFormat"]]
+    copied = copy_referenced_files(data, base, output)
+    data = rewrite_paths(data, copied)
     (output / "assets" / "site-data.js").write_text(f"window.SITE_DATA = {json_script(data)};", encoding="utf-8")
     (output / "index.html").write_text((ASSET_ROOT / "shell.html").read_text(encoding="utf-8"), encoding="utf-8")
 

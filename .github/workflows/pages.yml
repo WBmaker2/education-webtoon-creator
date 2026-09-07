@@ -27,6 +27,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Run repository contract tests
+        run: python3 -m unittest discover -s education-webtoon-creator/tests -p 'test_*.py'
+
+      - name: Check JavaScript syntax
+        run: node --test education-webtoon-creator/tests/state.test.cjs
+
+      - name: Validate Pages artifact links
+        run: |
+          test -f preview/final-site-templates/index.html
+          test "$(find preview/final-site-templates -name index.html | wc -l | tr -d ' ')" -ge 6
+          ! rg -n '(^|["\x27])https?://' preview/final-site-templates
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

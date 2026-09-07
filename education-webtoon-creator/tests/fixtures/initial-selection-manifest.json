@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "title": "초기 선택 상태 fixture",
+  "selectedFormat": null,
+  "selectedSpec": null,
+  "spec": "",
+  "supplements": [],
+  "visualDraft": {"level": null, "customCount": null},
+  "candidates": [],
+  "formatApproval": false,
+  "usageApproval": false,
+  "selectedStyle": null,
+  "customStyleDescription": "",
+  "styleDraft": {"level": null, "customCount": null},
+  "styleCandidates": [],
+  "selectedStyleCandidate": null,
+  "styleUsageApproval": false,
+  "styleApproval": false,
+  "siteTemplate": null,
+  "sitePresentation": null,
+  "siteApproval": false
+}

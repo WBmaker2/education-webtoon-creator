@@ -10,6 +10,7 @@ ROOT = Path(__file__).parents[2]
 PROJECT = ROOT / "projects" / "grade5-solar-system"
 
 
+@unittest.skipUnless((PROJECT / "final-webtoon.html").is_file(), "optional project integration fixture is not tracked")
 class FinalWebtoonTest(unittest.TestCase):
     def setUp(self):
         self.html = (PROJECT / "final-webtoon.html").read_text(encoding="utf-8")

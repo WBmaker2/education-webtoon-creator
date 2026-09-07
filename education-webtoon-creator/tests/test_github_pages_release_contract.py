@@ -44,6 +44,13 @@ class GithubPagesReleaseContractTest(unittest.TestCase):
         self.assertNotIn("http://", self.gallery)
         self.assertNotIn("https://", self.gallery)
 
+    def test_preview_runtime_and_css_are_copied_from_source_assets(self):
+        source = ROOT / "education-webtoon-creator" / "assets" / "final-site"
+        for viewer in ("scroll-viewer", "page-viewer", "card-viewer", "storyboard-viewer", "package-viewer"):
+            preview = ROOT / "preview" / "final-site-templates" / viewer / "assets"
+            self.assertEqual((preview / "runtime.js").read_text(encoding="utf-8"), (source / "runtime.js").read_text(encoding="utf-8"), viewer)
+            self.assertEqual((preview / "common.css").read_text(encoding="utf-8"), (source / "common.css").read_text(encoding="utf-8"), viewer)
+
     def test_ignore_excludes_generated_and_sensitive_material(self):
         ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
         for pattern in (".playwright-*/", "output/", "deploy/", "__pycache__/", "*.py[cod]", ".env.*", "*.key", "secrets/"):

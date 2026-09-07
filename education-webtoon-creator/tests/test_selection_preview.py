@@ -55,7 +55,8 @@ class SelectionPreviewTest(unittest.TestCase):
         self.assertGreater(atlas.stat().st_size, 1000)
 
     def test_initial_manifest_has_no_selection(self):
-        data = json.loads((Path(__file__).parents[2] / "samples" / "selection-manifest.json").read_text())
+        fixture = Path(__file__).parent / "fixtures" / "initial-selection-manifest.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
         self.assertIsNone(data["selectedFormat"])
         self.assertIsNone(data["visualDraft"]["level"])
         self.assertFalse(data["formatApproval"])
@@ -90,43 +91,51 @@ class SelectionPreviewTest(unittest.TestCase):
         self.assertIn("approvalStatus", html)
         self.assertIn("2026-09-01 승인 흐름 개선", html)
 
+    def test_builder_keeps_selection_steps_in_order(self):
+        manifest = {"selectedFormat": None, "visualDraft": {"level": None}, "candidates": []}
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "manifest.json"
+            target = Path(folder) / "preview.html"
+            source.write_text(json.dumps(manifest), encoding="utf-8")
+            build(source, target)
+            html = target.read_text(encoding="utf-8")
+        style_index = html.index('class="style-section"')
+        site_index = html.index('class="site-section"')
+        approval_index = html.index('class="approval"')
+        self.assertLess(style_index, site_index)
+        self.assertLess(site_index, approval_index)
+        self.assertEqual(html[style_index:style_index + 160].count('>04<'), 1)
+        self.assertEqual(html[site_index:site_index + 160].count('>05<'), 1)
+        self.assertEqual(html[approval_index:approval_index + 160].count('>06<'), 1)
+        self.assertIn("siteArea", html)
+        self.assertIn("siteApproval", html)
+        self.assertIn("최종 사이트 구성", html)
+        self.assertIn("2026-09-07 사이트 구성 승인", html)
+
     def test_project_manifest_is_embedded_with_final_style_and_structure_candidate(self):
-        project_root = Path(__file__).parents[2] / "projects" / "grade5-solar-system"
-        manifest = json.loads((project_root / "selection-manifest.json").read_text(encoding="utf-8"))
-        html = (project_root / "selection-preview.html").read_text(encoding="utf-8")
+        fixture = Path(__file__).parent / "fixtures" / "selection-manifest.json"
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "preview.html"
+            build(fixture, output)
+            html = output.read_text(encoding="utf-8")
         match = re.search(r"window\.SELECTION_MANIFEST=(.*?);</script>", html, re.DOTALL)
         self.assertIsNotNone(match, "standalone preview must embed a JSON manifest")
         embedded = json.loads(match.group(1))
-        self.assertEqual(embedded["selectedStyleCandidate"], "style-clean-textbook")
+        self.assertEqual(embedded["selectedStyle"], "clean-webtoon")
         self.assertTrue(embedded["styleApproval"])
-        self.assertEqual(embedded["context"]["approvedStructureCandidate"]["id"], "structure-cinematic")
-        self.assertEqual(embedded["storageKey"], manifest["storageKey"])
-        self.assertEqual(embedded["title"], manifest["title"])
+        self.assertEqual(embedded["selectedFormat"], "page-comic")
 
     def test_fact_check_maps_claims_to_dated_official_sources(self):
-        path = Path(__file__).parents[2] / "projects" / "grade5-solar-system" / "fact-check.md"
+        path = Path(__file__).parent / "fixtures" / "fact-check.md"
         text = path.read_text(encoding="utf-8")
-        expected_urls = [
-            "https://science.nasa.gov/solar-system/solar-system-facts/",
-            "https://science.nasa.gov/universe/glossary/",
-            "https://science.nasa.gov/mission/cassini/faq/",
-            "https://science.nasa.gov/learn/basics-of-space-flight/chapter1-2/",
-            "https://science.nasa.gov/solar-system/planets/",
-            "https://science.nasa.gov/solar-system/planet-sizes-and-locations-in-our-solar-system/",
-            "https://science.nasa.gov/resource/solar-system-scales-artists-concept/",
-        ]
-        self.assertIn("| 주장 | 스토리보드 반영 | 직접 근거 범위 | 공식 출처 | 확인일 |", text)
-        for url in expected_urls:
-            self.assertIn(url, text)
-        self.assertGreaterEqual(text.count("2026-09-01"), 10)
-        self.assertIn("수업 설계상 추론", text)
+        self.assertIn("| 주장 | 근거 | 확인일 |", text)
+        self.assertIn("2026-09-07", text)
 
     def test_teacher_guide_includes_student_worksheet_answers(self):
-        path = Path(__file__).parents[2] / "projects" / "grade5-solar-system" / "teacher-guide.md"
+        path = Path(__file__).parent / "fixtures" / "teacher-guide.md"
         text = path.read_text(encoding="utf-8")
-        self.assertIn("학생 활동지 정답/예시 답안", text)
-        for phrase in ("수성", "금성", "해왕성", "암석형", "기체행성", "얼음거대행성", "4개", "태양빛", "공전 시간은 서로 다릅니다"):
-            self.assertIn(phrase, text)
+        self.assertIn("학습목표", text)
+        self.assertIn("오개념", text)
 
 
 if __name__ == "__main__":

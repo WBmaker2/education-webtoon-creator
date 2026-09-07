@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "title": "공통 선택 계약 fixture",
+  "selectedFormat": "page-comic",
+  "selectedSpec": "page-comic-1",
+  "spec": "1쪽·4~6컷·A4 세로",
+  "supplements": ["fact-check.md", "review-report.md"],
+  "visualDraft": {"level": "layout-only", "customCount": null},
+  "formatApproval": true,
+  "usageApproval": true,
+  "selectedStyle": "clean-webtoon",
+  "styleDraft": {"level": "style-board", "customCount": null},
+  "styleUsageApproval": true,
+  "styleApproval": true,
+  "siteTemplate": "page-viewer",
+  "sitePresentation": "page-turn",
+  "siteApproval": true
+}

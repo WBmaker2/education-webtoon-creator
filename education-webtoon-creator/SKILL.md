@@ -35,6 +35,10 @@ description: 교육용 웹툰의 결과물 형식·규격·화풍을 승인형�
 5. 실제 이미지 후보는 별도 사용량 승인 뒤에만 생성하며, 그 전에는 CSS 레이아웃 스케치를 사용합니다.
 6. 선택 manifest와 승인 문구를 저장하고 교사 최종 검토를 요청합니다.
 
+교사 검토 뒤 실제 제작은 [교육용 웹툰 제작 파이프라인](references/production-pipeline.md)을 순서대로 실행합니다. 학습 설계(`learning-brief.md`)와 사실 근거(`fact-check.md`)를 먼저 확정하고, 스토리보드(`storyboard.md`), 캐릭터·화풍 기준(`production-brief.md`), 대사 없는 원화, 텍스트 합성, 교육·시각·기술 검수(`review-report.md`)를 단계별 산출물로 남깁니다. 검수에서 실패한 컷은 재생성 로그와 재검수 승인을 남긴 뒤에만 최종 사이트에 반영합니다.
+
+각 단계의 승인 게이트는 독립적으로 기록하며, 입력이 바뀌면 이후 승인과 대상 fingerprint를 재사용하지 않습니다. 음성·TTS·내레이션·녹음·VoiceOver는 이 제작 범위에 포함하지 않습니다.
+
 교사 최종 검수 뒤에는 승인된 공통 셸과 파생 뷰어를 사용해 최종 사이트 구성을 요약하고 `siteApproval`을 별도로 받습니다. 뷰어는 `selectedFormat`에서 자동 파생되며, 화풍은 디자인 토큰으로만 주입합니다.
 
 교사 최종 검수가 끝나면 작업을 종료하지 말고 [후속 자료·GitHub Pages 공개 절차](references/post-production-and-publishing.md)를 읽습니다. 완성 웹툰과 부가 교육자료의 개별 다운로드 및 전체 ZIP을 먼저 안내하고, 저장소 소유자·이름·공개 범위·배포 파일·Pages 주소를 요약한 별도 릴리스 승인을 받습니다. 릴리스 승인 전에는 저장소 생성·Git 변경·외부 배포를 하지 않습니다. 승인 후에만 안전한 공개 파일 선별, 테스트, 선택적 stage, 커밋, 비강제 push, GitHub Actions Pages 배포와 공개 URL·모바일·콘솔·다운로드 링크 검증을 순서대로 진행합니다.
@@ -43,7 +47,7 @@ description: 교육용 웹툰의 결과물 형식·규격·화풍을 승인형�
 
 결과물 승인 후 화풍 단계를 진행합니다. 화풍 선택, 화풍 초안 사용량 승인, 화풍 최종 승인을 분리합니다. `none`/`style-board`는 후보 없이 최종 승인할 수 있고, `style-2`/`style-4`/`custom`은 별도 사용량 승인만으로 생성하지 않으며 후보 선택 후에만 화풍 최종 승인을 허용합니다. 결과물 또는 규격이 바뀌면 화풍 선택과 관련 승인을 모두 초기화합니다.
 
-선택 페이지를 만들 때는 `references/selection-workflow.md`, manifest를 교환할 때는 `references/selection-manifest-schema.md`, 유형·보조 산출물 설명이 필요할 때는 `references/output-formats.md`를 읽습니다. 정적 비교 페이지는 `scripts/build_selection_preview.py`로 생성합니다.
+선택 페이지를 만들 때는 `references/selection-workflow.md`, manifest를 교환할 때는 `references/selection-manifest-schema.md`, 유형·보조 산출물 설명이 필요할 때는 `references/output-formats.md`를 읽습니다. 화풍은 `data/style-catalog.json`을 단일 데이터 소스로 사용하고, 제작 단계는 `references/production-pipeline.md`를 읽습니다. 정적 비교 페이지는 `scripts/build_selection_preview.py`로 생성합니다.
 
 최종 사이트를 구성할 때는 `references/final-site-templates.md`를 추가로 읽습니다. 이 reference가 정의한 매핑·공통 셸·검증 계약을 단일 기준으로 사용합니다.
 

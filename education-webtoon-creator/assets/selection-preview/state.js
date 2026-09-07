@@ -49,24 +49,42 @@
     }))
   ]));
 
-  const styles = [
-    ['clean-webtoon', '클린 웹툰'], ['soft-watercolor', '부드러운 수채화'],
-    ['flat-editorial', '플랫 에디토리얼'], ['paper-cut', '종이 오리기'],
-    ['cinematic-semi-real', '시네마틱 세미리얼'], ['retro-halftone', '레트로 하프톤'],
-    ['ink-wash', '담묵 수묵화'], ['custom-style', '사용자 정의 화풍']
-  ].map(([id, label]) => ({ id, label }));
+  const fallbackStyleCatalog = [
+    ['clean-webtoon', '클린 웹툰', '정돈된 선, 명확한 색, 교과서형 강조'], ['soft-watercolor', '부드러운 수채화', '번지는 색, 여백, 낮은 대비'],
+    ['flat-editorial', '플랫 에디토리얼', '평면 도형, 선명한 색, 정보 중심'], ['paper-cut', '종이 오리기', '큰 면, 겹친 종이 질감, 단순한 선'],
+    ['cinematic-semi-real', '시네마틱 세미리얼', '깊이 있는 빛, 장면 중심, 현실적인 질감'], ['retro-halftone', '레트로 하프톤', '점묘 질감, 제한 팔레트, 인쇄 감각'],
+    ['ink-wash', '담묵 수묵화', '번지는 선, 여백, 차분한 색'], ['custom-style', '사용자 정의 화풍', '매체·선·색·질감을 직접 기술']
+  ];
+  const catalogValue = typeof window !== 'undefined' && Array.isArray(window.STYLE_CATALOG) ? window.STYLE_CATALOG : fallbackStyleCatalog;
+  const styles = catalogValue.map((entry, index) => {
+    const item = Array.isArray(entry) ? { id: entry[0], label: entry[1], description: entry[2] } : entry;
+    return { id: typeof item?.id === 'string' ? item.id : `style-${index + 1}`, label: typeof item?.label === 'string' ? item.label : '', description: typeof item?.description === 'string' ? item.description : [item?.line, item?.color, item?.texture].filter(value => typeof value === 'string' && value).join(' · '), exampleImageId: typeof item?.exampleImageId === 'string' ? item.exampleImageId : typeof item?.atlasCell === 'string' ? `style-atlas-v1:${item.atlasCell}` : '' };
+  }).filter(item => item.id && item.label);
 
   const defaults = {
     selectedFormat: null, selectedSpec: null, spec: '', supplements: [],
-    visualDraft: { level: null, customCount: null }, candidates: [],
+    visualDraft: { level: null, customCount: null }, candidates: [], selectedStructureCandidate: null,
     formatApproval: false, usageApproval: false, selectedStyle: null,
     customStyleDescription: '', styleDraft: { level: null, customCount: null },
     styleCandidates: [], selectedStyleCandidate: null,
     styleUsageApproval: false, styleApproval: false,
-    siteTemplate: null, sitePresentation: null, siteApproval: false
+    siteTemplate: null, sitePresentation: null, siteApproval: false,
+    formatApprovalFingerprint: null, styleApprovalFingerprint: null, siteApprovalFingerprint: null,
+    version: '1.0', title: '', introduction: '', storageKey: 'education-webtoon-selection', context: {}
   };
 
   const count = value => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 8 ? Number(value) : null;
+  const isTrue = value => value === true;
+  const stable = value => {
+    if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+    if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}`;
+    return JSON.stringify(value);
+  };
+  const fingerprint = value => {
+    let hash = 2166136261;
+    for (const char of stable(value)) { hash ^= char.charCodeAt(0); hash = Math.imul(hash, 16777619); }
+    return `fnv1a-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+  };
   const candidate = value => value && typeof value === 'object' && typeof value.id === 'string'
     ? { id: value.id, label: typeof value.label === 'string' ? value.label : '', image: typeof value.image === 'string' ? value.image : '', promptSummary: typeof value.promptSummary === 'string' ? value.promptSummary : '' }
     : null;
@@ -77,60 +95,77 @@
     const selectedSpec = (specs[selectedFormat] || []).find(item => item.id === input.selectedSpec);
     const visual = input.visualDraft && typeof input.visualDraft === 'object' ? input.visualDraft : {};
     const styleDraft = input.styleDraft && typeof input.styleDraft === 'object' ? input.styleDraft : {};
+    const candidates = (Array.isArray(input.candidates) ? input.candidates : []).map(candidate).filter(Boolean);
     const styleCandidates = (Array.isArray(input.styleCandidates) ? input.styleCandidates : []).map(candidate).filter(Boolean);
     const selectedStyle = styles.some(item => item.id === input.selectedStyle) ? input.selectedStyle : null;
     const selectedStyleDraft = ['none', 'style-board', 'style-2', 'style-4', 'custom'].includes(styleDraft.level) ? styleDraft.level : null;
+    const legacyStructureCandidate = input.selectedStructureCandidate || input.context?.approvedStructureCandidate?.id;
+    const selectedStructureCandidate = candidates.some(item => item.id === legacyStructureCandidate) ? legacyStructureCandidate : null;
     const selectedStyleCandidate = styleCandidates.some(item => item.id === input.selectedStyleCandidate) ? input.selectedStyleCandidate : null;
-    const validStyleApproval = Boolean(
+    const visualDraft = { level: ['none', 'layout-only', 'visual-2', 'visual-4', 'custom'].includes(visual.level) ? visual.level : null, customCount: count(visual.customCount) };
+    const formatApprovalFingerprint = fingerprint({ selectedFormat, selectedSpec: selectedSpec?.id || null, visualDraft, candidates, selectedStructureCandidate });
+    const styleApprovalFingerprint = fingerprint({ selectedStyle, customStyleDescription: typeof input.customStyleDescription === 'string' ? input.customStyleDescription : '', styleDraft: { level: selectedStyleDraft, customCount: count(styleDraft.customCount) }, styleCandidates, selectedStyleCandidate });
+    const validStyleApproval = (
       selectedStyle && selectedStyleDraft &&
       (selectedStyle !== 'custom-style' || (typeof input.customStyleDescription === 'string' && input.customStyleDescription.trim())) &&
-      (selectedStyleDraft !== 'custom' || count(styleDraft.customCount)) && input.styleUsageApproval &&
+      (selectedStyleDraft !== 'custom' || count(styleDraft.customCount)) && isTrue(input.styleUsageApproval) &&
       (selectedStyleDraft === 'none' || selectedStyleDraft === 'style-board' || selectedStyleCandidate)
     );
 
-    const formatApproval = Boolean(input.formatApproval && selectedFormat && selectedSpec);
+    const structureRequired = ['visual-2', 'visual-4', 'custom'].includes(visualDraft.level);
+    const formatApproval = Boolean(isTrue(input.formatApproval) && selectedFormat && selectedSpec && (!input.formatApprovalFingerprint || input.formatApprovalFingerprint === formatApprovalFingerprint) && (!structureRequired || selectedStructureCandidate));
     const siteTemplate = formatApproval ? viewerByFormat[selectedFormat] || null : null;
     const sitePresentation = siteTemplate && presentationsByTemplate[siteTemplate].includes(input.sitePresentation)
       ? input.sitePresentation
       : null;
+    const siteApprovalFingerprint = fingerprint({ selectedFormat, selectedSpec: selectedSpec?.id || null, selectedStyle, customStyleDescription: typeof input.customStyleDescription === 'string' ? input.customStyleDescription : '', styleDraft: { level: selectedStyleDraft, customCount: count(styleDraft.customCount) }, selectedStyleCandidate, siteTemplate, sitePresentation });
+    const validSiteApproval = Boolean(siteTemplate && sitePresentation);
 
     return {
       ...defaults,
+      version: typeof input.version === 'string' ? input.version : '1.0',
+      title: typeof input.title === 'string' ? input.title : '',
+      introduction: typeof input.introduction === 'string' ? input.introduction : '',
+      storageKey: typeof input.storageKey === 'string' && input.storageKey.trim() ? input.storageKey : defaults.storageKey,
+      context: input.context && typeof input.context === 'object' && !Array.isArray(input.context) ? JSON.parse(JSON.stringify(input.context)) : {},
       selectedFormat,
       selectedSpec: selectedSpec?.id || null,
       spec: selectedSpec?.label || '',
       supplements: Array.isArray(input.supplements) ? input.supplements.filter(item => typeof item === 'string') : [],
-      visualDraft: {
-        level: ['none', 'layout-only', 'visual-2', 'visual-4', 'custom'].includes(visual.level) ? visual.level : null,
-        customCount: count(visual.customCount)
-      },
-      candidates: (Array.isArray(input.candidates) ? input.candidates : []).map(candidate).filter(Boolean),
+      visualDraft,
+      candidates,
+      selectedStructureCandidate,
       formatApproval,
-      usageApproval: Boolean(input.usageApproval && visual.level && (visual.level !== 'custom' || count(visual.customCount))),
+      usageApproval: Boolean(isTrue(input.usageApproval) && visualDraft.level && (visualDraft.level !== 'custom' || visualDraft.customCount)),
       selectedStyle,
       customStyleDescription: typeof input.customStyleDescription === 'string' ? input.customStyleDescription : '',
       styleDraft: { level: selectedStyleDraft, customCount: count(styleDraft.customCount) },
       styleCandidates,
       selectedStyleCandidate,
-      styleUsageApproval: Boolean(input.styleUsageApproval && selectedStyle && selectedStyleDraft && (selectedStyleDraft !== 'custom' || count(styleDraft.customCount))),
-      styleApproval: validStyleApproval && Boolean(input.styleApproval),
+      styleUsageApproval: Boolean(isTrue(input.styleUsageApproval) && selectedStyle && selectedStyleDraft && (selectedStyleDraft !== 'custom' || count(styleDraft.customCount))),
+      styleApproval: Boolean(validStyleApproval && isTrue(input.styleApproval) && (!input.styleApprovalFingerprint || input.styleApprovalFingerprint === styleApprovalFingerprint)),
       siteTemplate,
       sitePresentation,
-      siteApproval: Boolean(input.siteApproval && siteTemplate)
+      siteApproval: isTrue(input.siteApproval) && validSiteApproval && (!input.siteApprovalFingerprint || input.siteApprovalFingerprint === siteApprovalFingerprint),
+      formatApprovalFingerprint: formatApproval ? formatApprovalFingerprint : null,
+      styleApprovalFingerprint: validStyleApproval && isTrue(input.styleApproval) ? styleApprovalFingerprint : null,
+      siteApprovalFingerprint: isTrue(input.siteApproval) && validSiteApproval && (!input.siteApprovalFingerprint || input.siteApprovalFingerprint === siteApprovalFingerprint) ? siteApprovalFingerprint : null
     };
   }
 
   const gates = state => {
     const requiredSupplements = state.supplements.includes('fact-check.md') && state.supplements.includes('review-report.md');
-    const formatReady = Boolean(state.selectedFormat && state.selectedSpec && state.spec && state.visualDraft.level && state.usageApproval && state.formatApproval);
+    const structureCandidateRequired = ['visual-2', 'visual-4', 'custom'].includes(state.visualDraft.level);
+    const formatReady = Boolean(state.selectedFormat && state.selectedSpec && state.spec && state.visualDraft.level && state.usageApproval && state.formatApproval && (!structureCandidateRequired || state.selectedStructureCandidate));
     const styleCandidateRequired = Boolean(state.selectedStyle && ['style-2', 'style-4', 'custom'].includes(state.styleDraft.level));
     const styleReady = Boolean(state.selectedStyle && state.styleDraft.level && state.styleUsageApproval && state.styleApproval && (!styleCandidateRequired || state.selectedStyleCandidate));
     const generationReady = Boolean(requiredSupplements && formatReady && state.selectedStyle && state.styleDraft.level && state.styleUsageApproval);
     const finalReady = Boolean(generationReady && styleReady);
-    const siteReady = Boolean(state.siteTemplate && state.siteApproval);
+    const siteReady = Boolean(state.siteTemplate && state.sitePresentation && state.siteApproval);
     return {
       requiredSupplements,
       formatReady,
+      structureCandidateRequired,
       styleCandidateRequired,
       generationReady,
       finalReady,
@@ -152,6 +187,7 @@
       ...saved,
       candidates,
       styleCandidates,
+      selectedStructureCandidate: candidates.some(candidate => candidate.id === saved.selectedStructureCandidate) ? saved.selectedStructureCandidate : null,
       selectedStyleCandidate: styleCandidates.some(candidate => candidate.id === saved.selectedStyleCandidate)
         ? saved.selectedStyleCandidate
         : null
@@ -161,8 +197,8 @@
 
   const api = {
     formats, specs, styles, viewerByFormat, presentationsByTemplate, defaults, normalize, gates, mergeCatalog,
-    resetSiteApproval: state => ({ ...state, siteApproval: false }),
-    resetStyle: state => ({ ...state, selectedStyle: null, customStyleDescription: '', styleDraft: { level: null, customCount: null }, styleCandidates: [], selectedStyleCandidate: null, styleUsageApproval: false, styleApproval: false, siteApproval: false }),
+    resetSiteApproval: state => ({ ...state, siteApproval: false, siteApprovalFingerprint: null }),
+    resetStyle: state => ({ ...state, selectedStyle: null, customStyleDescription: '', styleDraft: { level: null, customCount: null }, styleCandidates: [], selectedStyleCandidate: null, styleUsageApproval: false, styleApproval: false, styleApprovalFingerprint: null, siteApproval: false, siteApprovalFingerprint: null }),
     resetForFormat: (state, id) => normalize({ ...defaults, selectedFormat: id })
   };
   if (typeof module !== 'undefined') module.exports = api;

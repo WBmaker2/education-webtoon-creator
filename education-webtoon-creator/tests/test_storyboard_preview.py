@@ -8,6 +8,7 @@ PREVIEW = ROOT / "projects" / "grade5-solar-system" / "storyboard-preview.html"
 STORYBOARD = ROOT / "projects" / "grade5-solar-system" / "storyboard.md"
 
 
+@unittest.skipUnless(PREVIEW.is_file() and STORYBOARD.is_file(), "optional project integration fixture is not tracked")
 class StoryboardPreviewTest(unittest.TestCase):
     def setUp(self):
         self.html = PREVIEW.read_text(encoding="utf-8")

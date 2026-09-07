@@ -1,5 +1,6 @@
 import json
 import tempfile
+import zipfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -14,7 +15,7 @@ spec.loader.exec_module(builder)
 
 class FinalSiteGeneratorTest(unittest.TestCase):
     def manifest(self, fmt="vertical-webtoon", **extra):
-        value = {"version":"1.0", "title":"안전한 제목", "selectedFormat":fmt, "selectedSpec":fmt+"-1", "spec":"샘플 규격", "formatApproval":True, "usageApproval":True, "teacherApproval":True, "styleApproval":True, "siteApproval":True, "siteTemplate":"package-viewer", "scenes":[{"title":"장면", "text":"<script>는 글자로만 보여야 합니다."}]}
+        value = {"version":"1.0", "title":"안전한 제목", "selectedFormat":fmt, "selectedSpec":fmt+"-1", "spec":"샘플 규격", "formatApproval":True, "usageApproval":True, "teacherApproval":True, "styleApproval":True, "siteApproval":True, "selectedStyle":"clean-webtoon", "styleTokens":{"color":"#17243c"}, "siteTemplate":"package-viewer", "scenes":[{"title":"장면", "text":"<script>는 글자로만 보여야 합니다."}]}
         value.update(extra)
         return value
 
@@ -44,6 +45,42 @@ class FinalSiteGeneratorTest(unittest.TestCase):
         safe = builder.sanitize_style_tokens({"color":"#123456", "font":"serif", "texture":"paper"})
         self.assertEqual(safe["font"], "Georgia,serif")
 
+    def test_release_rejects_mismatched_spec_and_invalid_content_shape(self):
+        with self.assertRaises(builder.ManifestError):
+            builder.validate(self.manifest(selectedSpec="page-comic-1"), True, Path("."))
+        with self.assertRaises(builder.ManifestError):
+            builder.validate(self.manifest(scenes=[{"internalNotes":"only private notes"}], selectedStyle="clean-webtoon", styleTokens={"color":"#123456"}), True, Path("."))
+
+    def test_public_manifest_drops_private_notes_prompts_and_approval_source(self):
+        value = self.manifest(selectedStyle="clean-webtoon", styleTokens={"color":"#123456"}, internalNotes="private", prompt="secret prompt", approvalSource="teacher email", approvalFingerprint="public-fingerprint")
+        public = builder.public_manifest(value, "scroll-viewer")
+        self.assertNotIn("internalNotes", public)
+        self.assertNotIn("prompt", public)
+        self.assertNotIn("approvalSource", public)
+        self.assertEqual(public["approvalFingerprint"], "public-fingerprint")
+
+    def test_public_manifest_preserves_selected_style_tokens_and_structured_spec(self):
+        value = self.manifest(
+            selectedStyle="soft-watercolor",
+            styleLabel="부드러운 수채화",
+            styleTokens={"color":"#123456", "font":"serif", "texture":"paper"},
+            specDetails={"label":"표준 세로형", "detail":"12컷 교육 웹툰", "ratio":"9:16", "pages":1, "count":12, "privateNote":"drop"},
+        )
+        public = builder.public_manifest(value, "scroll-viewer")
+        self.assertEqual(public["selectedStyle"], "soft-watercolor")
+        self.assertEqual(public["styleLabel"], "부드러운 수채화")
+        self.assertEqual(public["styleTokens"]["font"], "Georgia,serif")
+        self.assertEqual(public["specDetails"], {"label":"표준 세로형", "detail":"12컷 교육 웹툰", "ratio":"9:16", "pages":1, "count":12})
+
+    def test_release_rejects_non_zip_and_zip_download_mismatch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder); (base / "guide.md").write_text("guide", encoding="utf-8"); (base / "other.md").write_text("other", encoding="utf-8")
+            value = self.manifest(downloads=[{"label":"안내서", "path":"guide.md"}], zipPath="all.zip")
+            (base / "all.zip").write_bytes(b"not zip")
+            with self.assertRaises(builder.ManifestError): builder.validate(value, True, base)
+            with zipfile.ZipFile(base / "all.zip", "w") as archive: archive.write(base / "other.md", "other.md")
+            with self.assertRaises(builder.ManifestError): builder.validate(value, True, base)
+
     def test_refuses_unmarked_nonempty_output_and_preserves_it_on_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             base=Path(folder); manifest=base/"manifest.json"; manifest.write_text(json.dumps(self.manifest()),encoding="utf-8"); output=base/"site"; output.mkdir(); old=output/"keep.txt"; old.write_text("keep",encoding="utf-8")
@@ -54,9 +91,14 @@ class FinalSiteGeneratorTest(unittest.TestCase):
 
     def test_release_requires_content_download_and_zip_then_builds(self):
         with tempfile.TemporaryDirectory() as folder:
-            base=Path(folder); (base/"guide.md").write_text("guide",encoding="utf-8"); (base/"all.zip").write_bytes(b"zip")
+            base=Path(folder); (base/"guide.md").write_text("guide",encoding="utf-8")
+            with zipfile.ZipFile(base/"all.zip", "w") as archive: archive.write(base/"guide.md", "guide.md")
             value=self.manifest(downloads=[{"label":"안내서","path":"guide.md"}],zipPath="all.zip"); manifest=base/"manifest.json"; manifest.write_text(json.dumps(value),encoding="utf-8")
+            value["internalNotes"] = "교사 내부 메모"; value["prompt"] = "internal prompt"
+            manifest.write_text(json.dumps(value), encoding="utf-8")
             output=base/"release"; builder.build(manifest, output, release=True); self.assertTrue((output/"assets/site-data.js").is_file())
+            site_data = (output / "assets/site-data.js").read_text(encoding="utf-8")
+            self.assertNotIn("교사 내부 메모", site_data); self.assertNotIn("internal prompt", site_data)
             value["downloads"]=[]; manifest.write_text(json.dumps(value),encoding="utf-8")
             with self.assertRaises(builder.ManifestError): builder.build(manifest, base/"bad", release=True)
 
@@ -80,6 +122,20 @@ class FinalSiteGeneratorTest(unittest.TestCase):
         root=ROOT/"education-webtoon-creator/assets/final-site/viewers"
         for name, hook in (("scroll-viewer.js","scroll-items"),("page-viewer.js","이전"),("card-viewer.js","격자"),("storyboard-viewer.js","타임라인"),("package-viewer.js","package-tabs")):
             self.assertIn(hook,(root/name).read_text(encoding="utf-8"))
+
+    def test_runtime_renders_structured_spec_and_derives_ratio_and_viewer_label(self):
+        runtime = (ROOT / "education-webtoon-creator/assets/final-site/runtime.js").read_text(encoding="utf-8")
+        for phrase in (
+            "const specDetails = data.specDetails && typeof data.specDetails === 'object'",
+            "const aspectRatio = data.aspectRatio || (specDetails && specDetails.ratio) || ''",
+            "const styleName = data.styleLabel || data.selectedStyle || ''",
+            "const renderSpec = value =>",
+            "Object.entries(specFieldLabels)",
+            "viewerLabels[viewer]",
+        ):
+            self.assertIn(phrase, runtime)
+        self.assertNotIn("text('dd',value)", runtime)
+        self.assertNotIn("[object Object]", runtime)
 
     def test_gallery_updates_dialog_avoids_window_name_collisions(self):
         gallery=(ROOT/"preview/final-site-templates/index.html").read_text(encoding="utf-8")

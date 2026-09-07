@@ -10,6 +10,7 @@
   "supplements": [],
   "visualDraft": {"level": null, "customCount": null},
   "candidates": [],
+  "selectedStructureCandidate": null,
   "formatApproval": false,
   "usageApproval": false,
   "selectedStyle": null,
@@ -24,6 +25,8 @@
   "siteApproval": false
 }
 ```
+
+프로젝트 메타데이터인 `version`, `title`, `introduction`, `storageKey`, `context`는 내보내기·불러오기에서 보존한다. `visual-2`, `visual-4`, `custom` 구조 후보를 요청한 경우 `selectedStructureCandidate`가 없으면 결과물 최종 승인을 허용하지 않는다. 승인값은 JSON 불리언 `true`만 유효하며, `formatApprovalFingerprint`, `styleApprovalFingerprint`, `siteApprovalFingerprint`는 해당 승인 대상이 바뀌면 다시 계산되어 기존 승인을 무효화한다.
 
 `selectedFormat`와 `visualDraft.level`은 최초에 `null`이어야 합니다. `visualDraft.customCount`는 `custom`일 때 1~8 정수입니다. `formatApproval`과 `usageApproval`은 별도 게이트이며 기본값은 `false`입니다. `formats`는 선택 페이지에서 제공하는 9개 유형 배열이며 각 항목은 `id`, `label`, `ratio`, `structure`, `purpose`, `cssClass`를 가집니다. `candidates`의 각 항목은 `id`, `label`, 선택적 `image`, `promptSummary`를 가집니다. 이미지가 없으면 CSS 스케치를 표시합니다. 알 수 없는 필드는 보존하지 않고 안전하게 무시할 수 있습니다.
 

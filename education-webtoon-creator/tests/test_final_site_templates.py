@@ -97,7 +97,7 @@ const s = require({json.dumps(str(STATE))});
 const approved = s.normalize({{
   selectedFormat: 'vertical-webtoon', selectedSpec: 'vertical-webtoon-2',
   formatApproval: true, siteTemplate: 'package-viewer',
-  sitePresentation: 'not-allowed', siteApproval: true
+  sitePresentation: 'long-scroll', siteApproval: true
 }});
 const reset = s.resetForFormat(approved, 'page-comic');
 console.log(JSON.stringify({{approved, reset}}));
@@ -105,7 +105,7 @@ console.log(JSON.stringify({{approved, reset}}));
         result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
         data = json.loads(result.stdout)
         self.assertEqual(data["approved"]["siteTemplate"], "scroll-viewer")
-        self.assertIsNone(data["approved"]["sitePresentation"])
+        self.assertEqual(data["approved"]["sitePresentation"], "long-scroll")
         self.assertTrue(data["approved"]["siteApproval"])
         self.assertIsNone(data["reset"]["siteTemplate"])
         self.assertIsNone(data["reset"]["sitePresentation"])
@@ -114,7 +114,7 @@ console.log(JSON.stringify({{approved, reset}}));
     def test_runtime_exposes_one_mapping_and_site_gate(self):
         script = f"""
 const s = require({json.dumps(str(STATE))});
-const x = s.normalize({{selectedFormat: 'cinematic-board', selectedSpec: 'cinematic-board-1', formatApproval: true, siteApproval: true}});
+const x = s.normalize({{selectedFormat: 'cinematic-board', selectedSpec: 'cinematic-board-1', formatApproval: true, sitePresentation: 'frame-grid', siteApproval: true}});
 console.log(JSON.stringify({{mapping: s.viewerByFormat, x, gate: s.gates(x)}}));
 """
         result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
@@ -134,6 +134,14 @@ console.log(JSON.stringify({{mapping: s.viewerByFormat, x, gate: s.gates(x)}}));
             "`siteApproval`을 초기화",
         ):
             self.assertIn(phrase, self.reference + self.schema)
+
+    def test_style_approval_checkboxes_lock_until_selection_and_usage_approval(self):
+        app = APP.read_text(encoding="utf-8")
+        self.assertIn("const styleSelectionReady = Boolean(state.selectedStyle && state.styleDraft.level", app)
+        self.assertIn("const styleUsageDisabled = !styleSelectionReady", app)
+        self.assertIn("!state.styleUsageApproval", app)
+        self.assertIn("${styleUsageDisabled ? 'disabled' : ''}", app)
+        self.assertIn("${styleApprovalDisabled ? 'disabled' : ''}", app)
 
     def test_skill_metadata_describes_full_workflow(self):
         frontmatter = SKILL.read_text(encoding="utf-8").split("---", 2)[1]

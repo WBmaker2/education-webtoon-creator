@@ -44,12 +44,15 @@ python3 -m http.server 8789 --bind 127.0.0.1
 ## 검증
 
 ```bash
+python3 -m unittest discover
 python3 -m unittest discover -s education-webtoon-creator/tests -p 'test_*.py'
 node --test education-webtoon-creator/tests/state.test.cjs
 python3 /Users/kimhongnyeon/.codex/skills/.system/skill-creator/scripts/quick_validate.py education-webtoon-creator
 ```
 
 공식 검증 도구가 요구하는 `PyYAML`이 없는 환경에서는 설치 상태를 먼저 확인하고, 실패를 성공으로 표시하지 않습니다. Pages 공개 전에는 실제 Actions·Pages URL, 다운로드 링크, 390px 모바일 폭, 브라우저 콘솔을 별도로 확인합니다.
+
+실제 제작 단계는 [`production-pipeline.md`](education-webtoon-creator/references/production-pipeline.md)를 따릅니다. 학습 설계·사실 근거·스토리보드·캐릭터/화풍 기준·대사 없는 원화·텍스트 합성·교육/시각/기술 검수·재생성을 단계별 산출물과 승인 게이트로 기록합니다. 화풍 ID와 설명은 [`data/style-catalog.json`](education-webtoon-creator/data/style-catalog.json)을 단일 데이터 소스로 사용합니다.
 
 ## GitHub Pages
 
@@ -59,3 +62,4 @@ python3 /Users/kimhongnyeon/.codex/skills/.system/skill-creator/scripts/quick_va
 
 - 2026-09-01 — 결과물별 5종 최종 뷰어 생성기와 로컬 갤러리 문서화
 - 2026-09-01 — 공개 전 안전 점검, 선택적 stage, GitHub Actions Pages 릴리스 계획 추가
+- 2026-09-07 — 실제 제작 파이프라인과 단계별 산출물·승인 게이트 연결, 화풍 카탈로그 단일 데이터 소스 및 Pages 사전 검증 추가

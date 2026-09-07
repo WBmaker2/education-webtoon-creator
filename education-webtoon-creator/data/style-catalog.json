@@ -1,0 +1,10 @@
+[
+  {"id":"clean-webtoon","label":"클린 웹툰","description":"정돈된 굵기, 명료한 고채도, 깨끗한 평면","exampleImageId":"style-atlas-v1:1"},
+  {"id":"soft-watercolor","label":"부드러운 수채화","description":"가벼운 연필선, 저채도 수채, 번짐과 종이결","exampleImageId":"style-atlas-v1:2"},
+  {"id":"flat-editorial","label":"플랫 에디토리얼","description":"간결한 외곽선, 제한 팔레트, 평면 도형","exampleImageId":"style-atlas-v1:3"},
+  {"id":"paper-cut","label":"종이 오리기","description":"단순한 윤곽, 선명한 색면, 종이 겹침","exampleImageId":"style-atlas-v1:4"},
+  {"id":"cinematic-semi-real","label":"시네마틱 세미리얼","description":"영화적 명암선, 깊은 대비, 광원과 공간감","exampleImageId":"style-atlas-v1:5"},
+  {"id":"retro-halftone","label":"레트로 하프톤","description":"인쇄 외곽선, 복고 제한 팔레트, 망점","exampleImageId":"style-atlas-v1:6"},
+  {"id":"ink-wash","label":"담묵 수묵화","description":"번지는 선, 여백과 차분한 색, 먹과 물결","exampleImageId":"style-atlas-v1:7"},
+  {"id":"custom-style","label":"사용자 정의 화풍","description":"매체·선·색·질감을 직접 기술","exampleImageId":"style-atlas-v1:8"}
+]
